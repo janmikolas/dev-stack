@@ -1,0 +1,161 @@
+http:
+  routers:
+    ehh:
+      rule: Host(`api.ehh.loc`)
+      service: ehh
+      entryPoints: [websecure]
+    webdo:
+      rule: Host(`webdo.loc`) || Host(`jm.loc`)
+      service: webdo
+      entryPoints: [websecure]
+    takeres:
+      rule: Host(`takeres.loc`)
+      service: takeres-public
+      entryPoints: [websecure]
+    takeres-api:
+      rule: Host(`api.takeres.loc`)
+      service: takeres
+      entryPoints: [websecure]
+    webgenerator:
+      rule: Host(`webgenerator.loc`)
+      service: webgenerator
+      entryPoints: [websecure]
+    csgoskins:
+      rule: Host(`csgoskins.loc`)
+      service: csgoskins
+      entryPoints: [websecure]
+    pdf2doc:
+      rule: Host(`pdf2doc.loc`)
+      service: pdf2doc
+      entryPoints: [websecure]
+    crypto:
+      rule: Host(`crypto.loc`)
+      service: crypto
+      entryPoints: [websecure]
+    adminer:
+      rule: Host(`adminer.loc`)
+      service: adminer
+      entryPoints: [websecure]
+    pgadmin:
+      rule: Host(`pgadmin.loc`)
+      service: pgadmin
+      entryPoints: [websecure]
+    mailhog:
+      rule: Host(`mailhog.loc`)
+      service: mailhog
+      entryPoints: [websecure]
+    rabbitmq:
+      rule: Host(`rabbitmq.loc`)
+      service: rabbitmq
+      entryPoints: [websecure]
+    elastic:
+      rule: Host(`elastic.loc`)
+      service: elastic
+      entryPoints: [websecure]
+    clickhouse:
+      rule: Host(`clickhouse.loc`)
+      service: clickhouse
+      entryPoints: [websecure]
+    takeres-client:
+      rule: Host(`client.takeres.loc`)
+      service: takeres-client
+      entryPoints: [websecure]
+    takeres-admin:
+      rule: Host(`admin.takeres.loc`)
+      service: takeres-admin
+      entryPoints: [websecure]
+    ehh-public:
+      rule: Host(`ehh.loc`)
+      service: ehh-public
+      entryPoints: [websecure]
+    ehh-client:
+      rule: Host(`client.ehh.loc`)
+      service: ehh-client
+      entryPoints: [websecure]
+    ehh-admin:
+      rule: Host(`admin.ehh.loc`)
+      service: ehh-admin
+      entryPoints: [websecure]
+
+  services:
+    ehh:
+      loadBalancer:
+        servers:
+          - url: http://ehh-nginx:80
+    webdo:
+      loadBalancer:
+        servers:
+          - url: http://webdo-nginx:80
+    takeres:
+      loadBalancer:
+        servers:
+          - url: http://takeres-nginx:80
+    webgenerator:
+      loadBalancer:
+        servers:
+          - url: http://webgenerator-nginx:80
+    csgoskins:
+      loadBalancer:
+        servers:
+          - url: http://csgoskins-nginx:80
+    pdf2doc:
+      loadBalancer:
+        servers:
+          - url: http://pdf2doc-nginx:80
+    crypto:
+      loadBalancer:
+        servers:
+          - url: http://crypto-nginx:80
+    adminer:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-adminer:8080
+    pgadmin:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-pgadmin:80
+    mailhog:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-mailhog:8025
+    rabbitmq:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-rabbitmq:15672
+    elastic:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-elasticsearch:9200
+    clickhouse:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-clickhouse:8123
+    takeres-public:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-takeres-public-1:3000
+    takeres-client:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-takeres-client-1:3000
+    takeres-admin:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-takeres-admin-1:3000
+    ehh-public:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-ehh-public-1:3000
+    ehh-client:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-ehh-client-1:3000
+    ehh-admin:
+      loadBalancer:
+        servers:
+          - url: http://dockerserver-ehh-admin-1:3000
+
+tls:
+  certificates:
+    - certFile: /etc/traefik/certs/localhost.crt
+      keyFile: /etc/traefik/certs/localhost.key

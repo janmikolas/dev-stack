@@ -1,0 +1,529 @@
+x-php-service: &php-service
+  image: dockerserver-php:8.4
+  build:
+    context: ./php
+    dockerfile: Dockerfile
+    args:
+      USER_ID: ${USER_ID:-1000}
+      GROUP_ID: ${GROUP_ID:-1000}
+  environment:
+    XDEBUG_MODE: ${XDEBUG_MODE:-off}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  networks:
+    - dockerserver_net
+
+services:
+  traefik:
+    image: traefik:v3.1
+    container_name: dockerserver-traefik
+    restart: unless-stopped
+    command:
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --providers.file.watch=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./traefik/certs:/etc/traefik/certs:ro
+    networks:
+      - dockerserver_net
+
+  postgres:
+    image: postgres:18.1
+    container_name: dockerserver-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/initdb:/docker-entrypoint-initdb.d
+    ports:
+      - "${POSTGRES_PORT:-55432}:5432"
+    networks:
+      dockerserver_net:
+        aliases:
+          - postgres
+          - ehh-postgres
+          - takeres-postgres
+          - webdo-webgenerator-postgres
+          - csgoskins-postgres
+          - pdf2doc-postgres
+          - crypto-postgres
+
+  redis:
+    image: redis:7-alpine
+    container_name: dockerserver-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      dockerserver_net:
+        aliases:
+          - redis
+          - takeres-redis
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: dockerserver-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-takeres}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-takeres}
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    networks:
+      dockerserver_net:
+        aliases:
+          - rabbitmq
+          - takeres-rabbitmq
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.rabbitmq.rule=Host(`rabbitmq.loc`)"
+      - "traefik.http.routers.rabbitmq.entrypoints=websecure"
+      - "traefik.http.services.rabbitmq.loadbalancer.server.port=15672"
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.0.3
+    container_name: dockerserver-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    networks:
+      dockerserver_net:
+        aliases:
+          - elasticsearch
+          - takeres-elasticsearch
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.elasticsearch.rule=Host(`elastic.loc`)"
+      - "traefik.http.routers.elasticsearch.entrypoints=websecure"
+      - "traefik.http.services.elasticsearch.loadbalancer.server.port=9200"
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: dockerserver-clickhouse
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1' > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    networks:
+      dockerserver_net:
+        aliases:
+          - clickhouse
+          - takeres-clickhouse
+          - takeres-clickhous
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.clickhouse.rule=Host(`clickhouse.loc`)"
+      - "traefik.http.routers.clickhouse.entrypoints=websecure"
+      - "traefik.http.services.clickhouse.loadbalancer.server.port=8123"
+
+  mailhog:
+    image: mailhog/mailhog
+    container_name: dockerserver-mailhog
+    restart: unless-stopped
+    ports:
+      - "${MAILHOG_SMTP_PORT:-1025}:1025"
+      - "${MAILHOG_PORT:-8025}:8025"
+    networks:
+      dockerserver_net:
+        aliases:
+          - mailhog
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mailhog.rule=Host(`mailhog.loc`)"
+      - "traefik.http.routers.mailhog.entrypoints=websecure"
+      - "traefik.http.services.mailhog.loadbalancer.server.port=8025"
+
+  adminer:
+    image: adminer
+    container_name: dockerserver-adminer
+    restart: unless-stopped
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.adminer.rule=Host(`adminer.loc`)"
+      - "traefik.http.routers.adminer.entrypoints=websecure"
+      - "traefik.http.services.adminer.loadbalancer.server.port=8080"
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: dockerserver-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-dev@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-devpass}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pgadmin.rule=Host(`pgadmin.loc`)"
+      - "traefik.http.routers.pgadmin.entrypoints=websecure"
+      - "traefik.http.services.pgadmin.loadbalancer.server.port=80"
+
+  ehh-php:
+    <<: *php-service
+    container_name: ehh-php
+    volumes:
+      - ../ehh:/var/www/html
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ehh-nginx:
+    image: nginx:latest
+    container_name: ehh-nginx
+    volumes:
+      - ../ehh:/var/www/html
+      - ./nginx/ehh.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - ehh-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ehh.rule=Host(`api.ehh.loc`)"
+      - "traefik.http.routers.ehh.entrypoints=websecure"
+      - "traefik.http.services.ehh.loadbalancer.server.port=80"
+
+  webdo-php:
+    <<: *php-service
+    container_name: webdo-php
+    volumes:
+      - ../webdo:/var/www/html
+      - ./php/conf.d/opcache-preload-webdo.ini:/usr/local/etc/php/conf.d/zzzzzz-opcache-preload.ini
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  webdo-nginx:
+    image: nginx:latest
+    container_name: webdo-nginx
+    volumes:
+      - ../webdo:/var/www/html
+      - ./nginx/webdo.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - webdo-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.webdo.rule=Host(`webdo.loc`) || Host(`jm.loc`)"
+      - "traefik.http.routers.webdo.entrypoints=websecure"
+      - "traefik.http.services.webdo.loadbalancer.server.port=80"
+
+  takeres-php:
+    <<: *php-service
+    container_name: takeres-php
+    volumes:
+      - ../takeres/takeres-backend:/var/www/html
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  takeres-nginx:
+    image: nginx:latest
+    container_name: takeres-nginx
+    volumes:
+      - ../takeres/takeres-backend:/var/www/html
+      - ./nginx/takeres.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - takeres-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.takeres.rule=Host(`api.takeres.loc`)"
+      - "traefik.http.routers.takeres.entrypoints=websecure"
+      - "traefik.http.services.takeres.loadbalancer.server.port=80"
+
+  webgenerator-php:
+    <<: *php-service
+    container_name: webgenerator-php
+    volumes:
+      - ../webgenerator/webgenerator-backend:/var/www/html
+      - ${CODEX_HOST_DIR:-../webgenerator/webgenerator-backend/codex-config}:/home/dev/.codex
+      - ${CODEX_HOST_DIR:-../webgenerator/webgenerator-backend/codex-config}:/var/www/.codex
+      - ../webgenerator/webgenerator-backend/scripts/generator/init-codex.sh:/usr/local/bin/init-codex:ro
+    command: ["/usr/local/bin/init-codex", "php-fpm"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  webgenerator-nginx:
+    image: nginx:latest
+    container_name: webgenerator-nginx
+    volumes:
+      - ../webgenerator/webgenerator-backend:/var/www/html
+      - ./nginx/webgenerator.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - webgenerator-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.webgenerator.rule=Host(`webgenerator.loc`)"
+      - "traefik.http.routers.webgenerator.entrypoints=websecure"
+      - "traefik.http.services.webgenerator.loadbalancer.server.port=80"
+
+  csgoskins-php:
+    <<: *php-service
+    container_name: csgoskins-php
+    volumes:
+      - ../csgoskins/csgoskins-backend:/var/www/html
+      - ./php/conf.d/opcache-preload-csgoskins.ini:/usr/local/etc/php/conf.d/zzzzzz-opcache-preload.ini
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  csgoskins-nginx:
+    image: nginx:latest
+    container_name: csgoskins-nginx
+    volumes:
+      - ../csgoskins/csgoskins-backend:/var/www/html
+      - ./nginx/csgoskins.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - csgoskins-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.csgoskins.rule=Host(`csgoskins.loc`)"
+      - "traefik.http.routers.csgoskins.entrypoints=websecure"
+      - "traefik.http.services.csgoskins.loadbalancer.server.port=80"
+
+  pdf2doc-php:
+    <<: *php-service
+    container_name: pdf2doc-php
+    volumes:
+      - ../pdf2doc/pdf2doc-backend:/var/www/html
+      - ./php/conf.d/opcache-preload-pdf2doc.ini:/usr/local/etc/php/conf.d/zzzzzz-opcache-preload.ini
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  pdf2doc-nginx:
+    image: nginx:latest
+    container_name: pdf2doc-nginx
+    volumes:
+      - ../pdf2doc/pdf2doc-backend:/var/www/html
+      - ./nginx/pdf2doc.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - pdf2doc-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pdf2doc.rule=Host(`pdf2doc.loc`)"
+      - "traefik.http.routers.pdf2doc.entrypoints=websecure"
+      - "traefik.http.services.pdf2doc.loadbalancer.server.port=80"
+
+  crypto-php:
+    <<: *php-service
+    container_name: crypto-php
+    volumes:
+      - ../crypto/crypto-backend:/var/www/html
+      - ./php/conf.d/opcache-preload-crypto.ini:/usr/local/etc/php/conf.d/zzzzzz-opcache-preload.ini
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  crypto-nginx:
+    image: nginx:latest
+    container_name: crypto-nginx
+    volumes:
+      - ../crypto/crypto-backend:/var/www/html
+      - ./php/conf.d/opcache-preload-crypto.ini:/usr/local/etc/php/conf.d/zzzzzz-opcache-preload.ini
+      - ./nginx/crypto.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - crypto-php
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.crypto.rule=Host(`crypto.loc`)"
+      - "traefik.http.routers.crypto.entrypoints=websecure"
+      - "traefik.http.services.crypto.loadbalancer.server.port=80"
+
+  ehh-public:
+    build:
+      context: ../ehh-frontend
+      dockerfile: apps/public/Dockerfile
+    user: "1000:1000"
+    working_dir: /app/apps/public
+    volumes:
+      - ../ehh-frontend:/app
+      - ehh_frontend_node_modules:/app/node_modules
+      - ehh_public_node_modules:/app/apps/public/node_modules
+    env_file:
+      - ../ehh/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ehh-public.rule=Host(`ehh.loc`)"
+      - "traefik.http.routers.ehh-public.entrypoints=websecure"
+      - "traefik.http.services.ehh-public.loadbalancer.server.port=3000"
+
+  ehh-client:
+    build:
+      context: ../ehh-frontend
+      dockerfile: apps/client/Dockerfile
+    user: "1000:1000"
+    working_dir: /app/apps/client
+    volumes:
+      - ../ehh-frontend:/app
+      - ehh_frontend_node_modules:/app/node_modules
+      - ehh_client_node_modules:/app/apps/client/node_modules
+    env_file:
+      - ../ehh/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ehh-client.rule=Host(`client.ehh.loc`)"
+      - "traefik.http.routers.ehh-client.entrypoints=websecure"
+      - "traefik.http.services.ehh-client.loadbalancer.server.port=3000"
+
+  ehh-admin:
+    build:
+      context: ../ehh-frontend
+      dockerfile: apps/admin/Dockerfile
+    user: "1000:1000"
+    working_dir: /app/apps/admin
+    volumes:
+      - ../ehh-frontend:/app
+      - ehh_frontend_node_modules:/app/node_modules
+      - ehh_admin_node_modules:/app/apps/admin/node_modules
+    env_file:
+      - ../ehh/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ehh-admin.rule=Host(`admin.ehh.loc`)"
+      - "traefik.http.routers.ehh-admin.entrypoints=websecure"
+      - "traefik.http.services.ehh-admin.loadbalancer.server.port=3000"
+
+  takeres-public:
+    build:
+      context: ../takeres/takeres-frontend
+      dockerfile: apps/public/Dockerfile
+    user: "1000:1000"
+    working_dir: /app/apps/public
+    volumes:
+      - ../takeres/takeres-frontend:/app
+      - ../takeres/takeres-frontend/.docker/node_modules:/app/node_modules
+      - ../takeres/takeres-frontend/.docker/apps/public/node_modules:/app/apps/public/node_modules
+    env_file:
+      - ../takeres/takeres-frontend/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      WATCHPACK_POLLING: "true"
+    networks:
+      - dockerserver_net
+
+  takeres-client:
+    build:
+      context: ../takeres/takeres-frontend
+      dockerfile: apps/client/Dockerfile
+    user: "1000:1000"
+    working_dir: /app/apps/client
+    volumes:
+      - ../takeres/takeres-frontend:/app
+      - ../takeres/takeres-frontend/.docker/node_modules:/app/node_modules
+      - ../takeres/takeres-frontend/.docker/apps/client/node_modules:/app/apps/client/node_modules
+    env_file:
+      - ../takeres/takeres-frontend/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      WATCHPACK_POLLING: "true"
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.takeres-client.rule=Host(`client.takeres.loc`)"
+      - "traefik.http.routers.takeres-client.entrypoints=websecure"
+      - "traefik.http.services.takeres-client.loadbalancer.server.port=3000"
+
+  takeres-admin:
+    build:
+      context: ../takeres/takeres-frontend
+      dockerfile: apps/admin/Dockerfile
+    user: "1000:1000"
+    working_dir: /app/apps/admin
+    volumes:
+      - ../takeres/takeres-frontend:/app
+      - ../takeres/takeres-frontend/.docker/node_modules:/app/node_modules
+      - ../takeres/takeres-frontend/.docker/apps/admin/node_modules:/app/apps/admin/node_modules
+    env_file:
+      - ../takeres/takeres-frontend/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      WATCHPACK_POLLING: "true"
+    networks:
+      - dockerserver_net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.takeres-admin.rule=Host(`admin.takeres.loc`)"
+      - "traefik.http.routers.takeres-admin.entrypoints=websecure"
+      - "traefik.http.services.takeres-admin.loadbalancer.server.port=3000"
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+  codex-config:
+  ehh_frontend_node_modules:
+  ehh_public_node_modules:
+  ehh_client_node_modules:
+  ehh_admin_node_modules:
+
+networks:
+  dockerserver_net:

@@ -1,0 +1,22 @@
+# Wildcard per project (avoid *.loc)
+
+ehh.loc
+*.ehh.loc
+
+takeres.loc
+*.takeres.loc
+
+webdo.loc
+jm.loc
+
+webgenerator.loc
+csgoskins.loc
+pdf2doc.loc
+crypto.loc
+
+adminer.loc
+pgadmin.loc
+mailhog.loc
+rabbitmq.loc
+elastic.loc
+clickhouse.loc

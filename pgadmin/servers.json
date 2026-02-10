@@ -1,0 +1,58 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Ehh",
+      "Group": "Projects",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "ehh",
+      "Username": "ehh",
+      "SSLMode": "prefer"
+    },
+    "2": {
+      "Name": "Takeres",
+      "Group": "Projects",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "takeres",
+      "Username": "takeres",
+      "SSLMode": "prefer"
+    },
+    "3": {
+      "Name": "Webgenerator",
+      "Group": "Projects",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "webgenerator",
+      "Username": "webgenerator",
+      "SSLMode": "prefer"
+    },
+    "4": {
+      "Name": "Csgoskins",
+      "Group": "Projects",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "csgoskins",
+      "Username": "csgoskins",
+      "SSLMode": "prefer"
+    },
+    "5": {
+      "Name": "Pdf2doc",
+      "Group": "Projects",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "pdf2doc",
+      "Username": "pdf2doc",
+      "SSLMode": "prefer"
+    },
+    "6": {
+      "Name": "Crypto",
+      "Group": "Projects",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "crypto",
+      "Username": "crypto",
+      "SSLMode": "prefer"
+    }
+  }
+}
